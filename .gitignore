@@ -1,6 +1,22 @@
-
+# Entornos virtuales
 venv/
+.venv/
+env/
+
+# Python
 __pycache__/
-*.pyc
-.streamlit/secrets.toml
+*.py[cod]
+*.pyo
+
+# Archivos temporales
+*.log
 .DS_Store
+Thumbs.db
+
+# Configuración local
+.streamlit/secrets.toml
+.env
+
+# Cachés
+.cache/
+.ultralytics/

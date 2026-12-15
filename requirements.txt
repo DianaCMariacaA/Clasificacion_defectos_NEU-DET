@@ -1,7 +1,4 @@
-
-ultralytics
 streamlit
-opencv-python-headless
+ultralytics-opencv-headless
 pillow
 pandas
-numpy

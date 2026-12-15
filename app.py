@@ -1,67 +1,56 @@
 
-import streamlit as st
-from ultralytics import YOLO
-from PIL import Image
-import pandas as pd
-import time
 from pathlib import Path
+import time
 
-# -----------------------------------------
-# CONFIGURACIÓN DE LA APLICACIÓN
-# -----------------------------------------
+import pandas as pd
+import streamlit as st
+from PIL import Image
+from ultralytics import YOLO
 
+
+# Configuración de la aplicación
 st.set_page_config(
-    page_title="Detección de defectos industriales",
-    page_icon="🔍",
+    page_title="NEU-DET | Detección de defectos",
+    page_icon="🔎",
     layout="wide"
 )
 
-RUTA_MODELO = Path("modelos/yolo11n_neu_det_best.pt")
+RUTA_MODELO = Path(__file__).parent / "modelos" / "yolo11n_neu_det_best.pt"
 
-CLASES = [
-    "crazing",
-    "inclusion",
-    "patches",
-    "pitted_surface",
-    "rolled-in_scale",
-    "scratches"
-]
-
-# -----------------------------------------
-# CARGA DEL MODELO
-# -----------------------------------------
 
 @st.cache_resource
 def cargar_modelo():
-    if not RUTA_MODELO.exists():
-        raise FileNotFoundError(
-            f"No se encontró el modelo: {RUTA_MODELO}"
-        )
     return YOLO(str(RUTA_MODELO))
 
 
 st.title("Sistema de detección de defectos industriales")
-st.caption("Modelo YOLO11n entrenado con el conjunto de datos NEU-DET")
+st.subheader("Dataset NEU-DET | YOLO11n")
 
-st.markdown("""
-Esta aplicación permite identificar defectos superficiales
-en imágenes de acero mediante un modelo de detección de objetos.
-""")
+st.write(
+    "Carga una imagen de una superficie de acero para identificar "
+    "posibles defectos industriales."
+)
+
+if not RUTA_MODELO.exists():
+    st.error("No se encontró el modelo entrenado.")
+    st.info("Verifica que esté dentro de la carpeta modelos.")
+    st.stop()
 
 try:
     modelo = cargar_modelo()
     st.success("Modelo YOLO11n cargado correctamente.")
 except Exception as error:
-    st.error(f"No fue posible cargar el modelo: {error}")
+    st.error("No fue posible cargar el modelo.")
+    st.exception(error)
     st.stop()
 
-# -----------------------------------------
-# PARÁMETROS
-# -----------------------------------------
 
-st.sidebar.header("Parámetros de detección")
+imagen_archivo = st.file_uploader(
+    "Selecciona una imagen",
+    type=["jpg", "jpeg", "png"]
+)
 
-confianza = st.sidebar.slider(
+confianza = st.slider(
     "Umbral de confianza",
     min_value=0.05,
     max_value=0.95,
@@ -69,41 +58,18 @@ confianza = st.sidebar.slider(
     step=0.05
 )
 
-st.sidebar.info(
-    "El umbral determina la confianza mínima "
-    "para mostrar una detección."
-)
+if imagen_archivo is not None:
+    imagen = Image.open(imagen_archivo).convert("RGB")
 
-# -----------------------------------------
-# CARGA DE IMAGEN
-# -----------------------------------------
+    st.image(
+        imagen,
+        caption="Imagen original",
+        use_container_width=True
+    )
 
-st.subheader("Cargar imagen para analizar")
-
-archivo = st.file_uploader(
-    "Selecciona una imagen de una superficie metálica",
-    type=["jpg", "jpeg", "png"]
-)
-
-if archivo is not None:
-
-    imagen = Image.open(archivo).convert("RGB")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.markdown("### Imagen original")
-        st.image(imagen, use_container_width=True)
-
-    # -------------------------------------
-    # INFERENCIA
-    # -------------------------------------
-
-    if st.button("Analizar imagen", type="primary"):
-
+    if st.button("Detectar defectos", type="primary"):
         with st.spinner("Analizando imagen..."):
-
-            inicio = time.perf_counter()
+            inicio = time.time()
 
             resultados = modelo.predict(
                 source=imagen,
@@ -112,114 +78,68 @@ if archivo is not None:
                 verbose=False
             )
 
-            tiempo = time.perf_counter() - inicio
+            tiempo = time.time() - inicio
 
-            resultado = resultados[0]
+        resultado = resultados[0]
+        imagen_resultado = resultado.plot()
 
-            imagen_anotada = resultado.plot()
-            cantidad = len(resultado.boxes)
+        st.success("Análisis completado.")
 
-        # ---------------------------------
-        # RESULTADOS VISUALES
-        # ---------------------------------
+        st.subheader("Resultado de la detección")
 
-        with col2:
-            st.markdown("### Resultado de detección")
-            st.image(
-                imagen_anotada[:, :, ::-1],
-                channels="RGB",
-                use_container_width=True
-            )
+        st.image(
+            imagen_resultado,
+            caption="Defectos detectados",
+            channels="BGR",
+            use_container_width=True
+        )
 
-        st.divider()
-        st.subheader("Resumen del análisis")
+        st.metric("Tiempo de inferencia", f"{tiempo:.3f} segundos")
 
-        c1, c2, c3 = st.columns(3)
-
-        c1.metric("Defectos detectados", cantidad)
-        c2.metric("Tiempo de inferencia", f"{tiempo:.4f} s")
-        c3.metric("Confianza mínima", f"{confianza:.2f}")
-
-        # ---------------------------------
-        # TABLA DE DETECCIONES
-        # ---------------------------------
-
-        if cantidad > 0:
-
+        if resultado.boxes is not None and len(resultado.boxes) > 0:
             datos = []
 
             for caja in resultado.boxes:
-
                 clase_id = int(caja.cls[0])
-                confianza_det = float(caja.conf[0])
-
-                x1, y1, x2, y2 = caja.xyxy[0].tolist()
-
                 datos.append({
-                    "Defecto": CLASES[clase_id],
-                    "Confianza": round(confianza_det, 4),
-                    "X1": round(x1, 2),
-                    "Y1": round(y1, 2),
-                    "X2": round(x2, 2),
-                    "Y2": round(y2, 2)
+                    "Defecto": modelo.names[clase_id],
+                    "Confianza": round(float(caja.conf[0]), 4),
+                    "X1": round(float(caja.xyxy[0][0]), 2),
+                    "Y1": round(float(caja.xyxy[0][1]), 2),
+                    "X2": round(float(caja.xyxy[0][2]), 2),
+                    "Y2": round(float(caja.xyxy[0][3]), 2)
                 })
 
-            df = pd.DataFrame(datos)
+            tabla = pd.DataFrame(datos)
 
-            st.subheader("Detalle de defectos identificados")
-            st.dataframe(df, use_container_width=True)
+            st.subheader("Detalle de detecciones")
+            st.dataframe(tabla, use_container_width=True)
 
-            csv = df.to_csv(index=False).encode("utf-8-sig")
+            csv = tabla.to_csv(index=False).encode("utf-8-sig")
 
             st.download_button(
                 "Descargar resultados CSV",
                 data=csv,
-                file_name="resultados_deteccion.csv",
+                file_name="resultados_neu_det.csv",
                 mime="text/csv"
             )
 
-            imagen_descarga = Image.fromarray(
-                imagen_anotada[:, :, ::-1]
+            imagen_bytes = resultado.plot()
+            from PIL import Image as PILImage
+            import io
+
+            buffer = io.BytesIO()
+            PILImage.fromarray(imagen_bytes[:, :, ::-1]).save(
+                buffer,
+                format="PNG"
             )
-
-            from io import BytesIO
-
-            buffer = BytesIO()
-            imagen_descarga.save(buffer, format="PNG")
 
             st.download_button(
                 "Descargar imagen procesada",
                 data=buffer.getvalue(),
-                file_name="imagen_deteccion.png",
+                file_name="deteccion_neu_det.png",
                 mime="image/png"
             )
 
         else:
-            st.warning(
-                "No se detectaron defectos con el umbral seleccionado."
-            )
-
-# -----------------------------------------
-# INFORMACIÓN DEL PROYECTO
-# -----------------------------------------
-
-with st.expander("Información del modelo"):
-
-    st.markdown("""
-    **Arquitectura:** YOLO11n
-
-    **Dataset:** NEU-DET
-
-    **Número de clases:** 6
-
-    **Clases detectables:**
-    - Crazing
-    - Inclusion
-    - Patches
-    - Pitted surface
-    - Rolled-in scale
-    - Scratches
-
-    **Modelo:** pesos entrenados y optimizados mediante
-    el proceso experimental del proyecto.
-    """)
+            st.warning("No se detectaron defectos con el umbral seleccionado.")
