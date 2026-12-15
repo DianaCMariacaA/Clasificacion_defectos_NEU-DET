@@ -61,11 +61,7 @@ confianza = st.slider(
 if imagen_archivo is not None:
     imagen = Image.open(imagen_archivo).convert("RGB")
 
-    st.image(
-        imagen,
-        caption="Imagen original",
-        use_container_width=True
-    )
+    
 
     if st.button("Detectar defectos", type="primary"):
         with st.spinner("Analizando imagen..."):
@@ -85,14 +81,24 @@ if imagen_archivo is not None:
 
         st.success("Análisis completado.")
 
-        st.subheader("Resultado de la detección")
+        st.subheader("Comparación de resultados")
 
-        st.image(
-            imagen_resultado,
-            caption="Defectos detectados",
-            channels="BGR",
-            use_container_width=True
-        )
+        col_original, col_procesada = st.columns(2, gap="medium")
+
+        with col_original:
+            st.markdown("**Imagen original**")
+            st.image(
+                imagen,
+                use_container_width=True
+            )
+
+        with col_procesada:
+            st.markdown("**Imagen procesada**")
+            st.image(
+                imagen_resultado,
+                channels="BGR",
+                use_container_width=True
+            )
 
         st.metric("Tiempo de inferencia", f"{tiempo:.3f} segundos")
 
